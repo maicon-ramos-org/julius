@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { hasServiceAccess, privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { prices, products, markets } from "@/db/schema";
 import { eq, desc, gte, and, sql, or, isNull } from "drizzle-orm";
@@ -6,6 +7,7 @@ import { sanitize, positiveNumber, positiveInt } from "@/lib/validation";
 import { matchAndPersist } from "@/lib/match-engine";
 import { findOrCreateMarket } from "@/lib/market-lookup";
 import { createInsertionLog } from "@/app/api/logs/route";
+import { publicFlyerWindow } from "@/lib/public-flyer";
 
 // Price sanity check thresholds by category keyword (BRL)
 const PRICE_RANGES: Record<string, { min: number; max: number }> = {
@@ -117,6 +119,8 @@ function calcNormalized(
 
 // POST /api/prices - salvar preços extraídos de promoções
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
 
@@ -132,9 +136,17 @@ export async function POST(req: NextRequest) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const results: Array<Record<string, any>> = [];
+    const canPublish = hasServiceAccess(req);
     for (const item of items) {
       const price = positiveNumber(item.price);
       const source = item.source === "receipt" ? "receipt" : "promo";
+      const publicWindow = publicFlyerWindow(item);
+      const publicProduct = sanitize(item.productName);
+      const publicMarket = sanitize(item.marketName);
+      if (item.publicFlyer === true && (!canPublish || !publicWindow || !publicProduct || !publicMarket || publicProduct.length > 255 || publicMarket.length > 255)) {
+        results.push({ error: "Public offers require API authorization, public product and market names, and valid calendar dates" });
+        continue;
+      }
 
       let pId = positiveInt(item.productId);
       let mId = positiveInt(item.marketId);
@@ -217,7 +229,9 @@ export async function POST(req: NextRequest) {
       let promoValidUntil: Date | null = null;
 
       // Priority: promoEnd > promoValidUntil > auto-calculate from promoStart or source
-      if (item.promoEnd) {
+      if (publicWindow) {
+        promoValidUntil = new Date(`${publicWindow.endsOn}T00:00:00Z`);
+      } else if (item.promoEnd) {
         const d = new Date(item.promoEnd);
         if (!isNaN(d.getTime())) {
           promoValidUntil = d;
@@ -246,6 +260,11 @@ export async function POST(req: NextRequest) {
             eq(prices.marketId, mId),
             eq(prices.price, String(price)),
             eq(prices.priceType, priceType),
+            publicWindow ? eq(prices.source, "promo") : undefined,
+            publicWindow ? eq(prices.publicFlyerEndsOn, publicWindow.endsOn) : undefined,
+            publicWindow && publicProduct ? eq(prices.publicFlyerProduct, publicProduct) : undefined,
+            publicWindow && publicMarket ? eq(prices.publicFlyerMarket, publicMarket) : undefined,
+            publicWindow ? (publicWindow.startsOn ? eq(prices.publicFlyerStartsOn, publicWindow.startsOn) : isNull(prices.publicFlyerStartsOn)) : undefined,
             gte(prices.createdAt, oneDayAgo)
           )
         )
@@ -291,6 +310,10 @@ export async function POST(req: NextRequest) {
           normalizedPrice: normalized?.normalizedPrice || null,
           normalizedUnit: normalized?.normalizedUnit || null,
           promoValidUntil,
+          publicFlyerStartsOn: publicWindow?.startsOn ?? null,
+          publicFlyerEndsOn: publicWindow?.endsOn ?? null,
+          publicFlyerProduct: publicWindow ? publicProduct : null,
+          publicFlyerMarket: publicWindow ? publicMarket : null,
         })
         .returning();
 
@@ -356,6 +379,8 @@ export async function POST(req: NextRequest) {
 
 // GET /api/prices - listar promoções recentes (últimos 7 dias)
 export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const activeOnly = searchParams.get("activeOnly") === "true";
@@ -412,6 +437,8 @@ export async function GET(req: NextRequest) {
 
 // DELETE /api/prices - deletar um registro de preço
 export async function DELETE(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = parseInt(searchParams.get("id") || "");

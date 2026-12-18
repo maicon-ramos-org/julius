@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { shoppingList, products, prices, markets } from "@/db/schema";
 import { eq, desc, sql, gte, and } from "drizzle-orm";
 import { sanitize, positiveNumber, positiveInt } from "@/lib/validation";
 
 // GET /api/shopping-list — single query, no N+1
-export async function GET() {
+export async function GET(req: Request) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
@@ -101,6 +104,8 @@ export async function GET() {
 
 // POST /api/shopping-list — adicionar item
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     const quantity = positiveNumber(body.quantity) || 1;
@@ -159,6 +164,8 @@ export async function POST(req: NextRequest) {
 
 // PATCH /api/shopping-list — toggle checked
 export async function PATCH(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     const id = positiveInt(body.id);
@@ -188,6 +195,8 @@ export async function PATCH(req: NextRequest) {
 
 // DELETE /api/shopping-list — remover item
 export async function DELETE(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     const id = positiveInt(body.id);

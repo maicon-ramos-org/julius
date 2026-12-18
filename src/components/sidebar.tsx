@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { signOut } from "@/lib/auth-client";
 
 const navItems = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/painel", label: "Painel", icon: LayoutDashboard },
   { href: "/produtos", label: "Produtos", icon: Package },
   { href: "/promocoes", label: "Promoções", icon: Tag },
   { href: "/ofertas", label: "Ofertas", icon: Flame },

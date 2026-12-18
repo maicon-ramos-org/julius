@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { prices, receipts, products, markets, receiptItems } from "@/db/schema";
 import { eq, desc, gte, sql, count } from "drizzle-orm";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);

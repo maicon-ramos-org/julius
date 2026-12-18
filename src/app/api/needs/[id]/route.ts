@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { needs } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
 // GET /api/needs/:id — buscar necessidade por id
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const numId = parseInt(id);
