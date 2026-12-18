@@ -53,8 +53,8 @@ export const config = {
      * Match all paths except:
      * - _next/static (static files)
      * - _next/image (image optimization)
-     * - favicon.ico
+     * - favicon.ico e o ícone local da vitrine
      */
-    "/((?!_next/static/|_next/image$|favicon\\.ico$).*)",
+    "/((?!_next/static/|_next/image$|favicon\\.ico$|mercados/tenda\\.png$).*)",
   ],
 };
