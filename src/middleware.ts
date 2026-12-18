@@ -1,22 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const publicPaths = ["/api/auth", "/login"];
-
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (pathname === "/ofertas/embutido") return NextResponse.next();
+  if (pathname === "/") return addSecurityHeaders(NextResponse.next());
 
   // Allow auth API routes
   if (pathname.startsWith("/api/auth")) {
     return addSecurityHeaders(NextResponse.next());
   }
 
-  // Login page: if already has session cookie, redirect to home
+  // Login page: if already has session cookie, redirect to the private dashboard
   if (pathname.startsWith("/login")) {
     const sessionToken =
       request.cookies.get("better-auth.session_token")?.value ||
       request.cookies.get("__Secure-better-auth.session_token")?.value;
     if (sessionToken) {
-      return addSecurityHeaders(NextResponse.redirect(new URL("/", request.url)));
+      return addSecurityHeaders(NextResponse.redirect(new URL("/painel", request.url)));
     }
     return addSecurityHeaders(NextResponse.next());
   }

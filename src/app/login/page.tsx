@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, signUp } from "@/lib/auth-client";
+import { loginDestination } from "@/lib/login-destination";
 
 export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/";
+  const callbackUrl = loginDestination(searchParams.get("callbackUrl"));
 
   const [isRegister, setIsRegister] = useState(false);
   const [name, setName] = useState("");

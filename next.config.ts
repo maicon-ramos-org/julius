@@ -7,7 +7,6 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
           { key: "X-XSS-Protection", value: "1; mode=block" },
           {
             key: "Referrer-Policy",
@@ -21,6 +20,17 @@ const nextConfig: NextConfig = {
             key: "Strict-Transport-Security",
             value: "max-age=63072000; includeSubDomains; preload",
           },
+        ],
+      },
+      {
+        source: "/:path((?!ofertas/embutido$).*)",
+        headers: [{ key: "X-Frame-Options", value: "DENY" }],
+      },
+      {
+        source: "/ofertas/embutido",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors https://os.maiconramos.com; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" },
+          { key: "X-Robots-Tag", value: "noindex" },
         ],
       },
     ];

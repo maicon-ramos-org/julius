@@ -6,6 +6,7 @@ import { sanitize, positiveNumber, positiveInt } from "@/lib/validation";
 import { matchAndPersist } from "@/lib/match-engine";
 import { findOrCreateMarket } from "@/lib/market-lookup";
 import { createInsertionLog } from "@/app/api/logs/route";
+import { publicFlyerWindow } from "@/lib/public-flyer";
 
 // Price sanity check thresholds by category keyword (BRL)
 const PRICE_RANGES: Record<string, { min: number; max: number }> = {
@@ -132,9 +133,16 @@ export async function POST(req: NextRequest) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const results: Array<Record<string, any>> = [];
+    const apiKey = process.env.JULIUS_API_KEY;
+    const canPublish = Boolean(apiKey) && req.headers.get("authorization") === `Bearer ${apiKey}`;
     for (const item of items) {
       const price = positiveNumber(item.price);
       const source = item.source === "receipt" ? "receipt" : "promo";
+      const publicWindow = publicFlyerWindow(item);
+      if (item.publicFlyer === true && (!canPublish || !publicWindow)) {
+        results.push({ error: "Public offers require API authorization, a public flyer and valid calendar dates" });
+        continue;
+      }
 
       let pId = positiveInt(item.productId);
       let mId = positiveInt(item.marketId);
@@ -217,7 +225,9 @@ export async function POST(req: NextRequest) {
       let promoValidUntil: Date | null = null;
 
       // Priority: promoEnd > promoValidUntil > auto-calculate from promoStart or source
-      if (item.promoEnd) {
+      if (publicWindow) {
+        promoValidUntil = new Date(`${publicWindow.endsOn}T00:00:00Z`);
+      } else if (item.promoEnd) {
         const d = new Date(item.promoEnd);
         if (!isNaN(d.getTime())) {
           promoValidUntil = d;
@@ -246,6 +256,9 @@ export async function POST(req: NextRequest) {
             eq(prices.marketId, mId),
             eq(prices.price, String(price)),
             eq(prices.priceType, priceType),
+            publicWindow ? eq(prices.source, "promo") : undefined,
+            publicWindow ? eq(prices.publicFlyerEndsOn, publicWindow.endsOn) : undefined,
+            publicWindow ? (publicWindow.startsOn ? eq(prices.publicFlyerStartsOn, publicWindow.startsOn) : isNull(prices.publicFlyerStartsOn)) : undefined,
             gte(prices.createdAt, oneDayAgo)
           )
         )
@@ -291,6 +304,8 @@ export async function POST(req: NextRequest) {
           normalizedPrice: normalized?.normalizedPrice || null,
           normalizedUnit: normalized?.normalizedUnit || null,
           promoValidUntil,
+          publicFlyerStartsOn: publicWindow?.startsOn ?? null,
+          publicFlyerEndsOn: publicWindow?.endsOn ?? null,
         })
         .returning();
 

@@ -31,6 +31,8 @@ export const prices = pgTable("prices", {
   normalizedPrice: decimal("normalized_price", { precision: 10, scale: 4 }),
   normalizedUnit: varchar("normalized_unit", { length: 10 }), // "kg", "L", "un"
   promoValidUntil: timestamp("promo_valid_until"),
+  publicFlyerStartsOn: date("public_flyer_starts_on"),
+  publicFlyerEndsOn: date("public_flyer_ends_on"), // null até confirmar encarte e prazo explícito
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

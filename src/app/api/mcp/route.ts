@@ -39,6 +39,8 @@ function createServer() {
               unitQuantity: z.number().optional().describe("Quantidade da unidade (ex: 350 para 350ml)"),
               priceType: z.enum(["regular", "loyalty", "bulk"]).optional().describe("Tipo de preço"),
               promoValidUntil: z.string().optional().describe("Data de validade da promoção (ISO 8601)"),
+              promoStart: z.string().optional().describe("Início da oferta (AAAA-MM-DD), se consta no encarte"),
+              publicFlyer: z.boolean().optional().describe("Use true apenas para oferta de encarte público com validade explícita no formato AAAA-MM-DD"),
             })
           )
           .describe("Lista de produtos com preços"),
