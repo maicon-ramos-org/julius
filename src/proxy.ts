@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hasPrivateSession, privateApiDenial } from "@/lib/private-access";
+import { recommendationsDenial, recommendationsPath } from "@/lib/recommendations-access";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (pathname === recommendationsPath) {
+    return addSecurityHeaders((await recommendationsDenial(request)) ?? NextResponse.next());
+  }
+
   if (pathname === "/ofertas/embutido") return NextResponse.next();
-  if (pathname === "/") return addSecurityHeaders(NextResponse.next());
+  if (pathname === "/") {
+    // A mesma URL serve a vitrine pública e a seleção da sessão, em HTML e RSC.
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "private, no-store");
+    return addSecurityHeaders(response);
+  }
 
   // Allow auth API routes
   if (pathname.startsWith("/api/auth/")) {

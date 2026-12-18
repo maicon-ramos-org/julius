@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { hasServiceAccess, privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { prices, products, markets } from "@/db/schema";
-import { eq, desc, gte, and, sql, or, isNull } from "drizzle-orm";
+import { eq, desc, gte, and, or, isNull } from "drizzle-orm";
 import { sanitize, positiveNumber, positiveInt } from "@/lib/validation";
 import { matchAndPersist } from "@/lib/match-engine";
 import { findOrCreateMarket } from "@/lib/market-lookup";
 import { createInsertionLog } from "@/app/api/logs/route";
 import { publicFlyerWindow } from "@/lib/public-flyer";
+import { storeVerifiedOffer } from "@/lib/store-verified-offer";
 
 // Price sanity check thresholds by category keyword (BRL)
 const PRICE_RANGES: Record<string, { min: number; max: number }> = {
@@ -126,6 +127,13 @@ export async function POST(req: NextRequest) {
 
     // Suporta array ou objeto único
     const items = Array.isArray(body) ? body : [body];
+    const canPublish = hasServiceAccess(req);
+    const includesProof = items.some((item) => item?.verifiedOffer !== undefined);
+    if (!canPublish && includesProof) {
+      return NextResponse.json({ error: "Verified offers require service authorization" }, {
+        status: 403, headers: { "Cache-Control": "private, no-store" },
+      });
+    }
 
     if (items.length > 100) {
       return NextResponse.json(
@@ -136,8 +144,18 @@ export async function POST(req: NextRequest) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const results: Array<Record<string, any>> = [];
-    const canPublish = hasServiceAccess(req);
+    // Metadados privados, mesmo em lote misto, não alimentam os logs do legado.
+    const legacyIndexes: number[] = [];
     for (const item of items) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        results.push({ error: "Invalid price item" });
+        continue;
+      }
+      if (item.verifiedOffer !== undefined) {
+        results.push(await storeVerifiedOffer(item));
+        continue;
+      }
+      legacyIndexes.push(results.length);
       const price = positiveNumber(item.price);
       const source = item.source === "receipt" ? "receipt" : "promo";
       const publicWindow = publicFlyerWindow(item);
@@ -187,12 +205,11 @@ export async function POST(req: NextRequest) {
         mId = await findOrCreateMarket(marketName);
       }
 
-      // If market has loyalty program, force priceType to loyalty
-      // (all prices in loyalty card flyers are "club" prices)
+      // A inferência legada de clube não sobrescreve atacado.
       let priceType = ["regular", "loyalty", "bulk"].includes(item.priceType)
         ? item.priceType
         : "regular";
-      if (mId) {
+      if (mId && priceType !== "bulk") {
         const [market] = await db
           .select({ hasLoyalty: markets.hasLoyalty })
           .from(markets)
@@ -335,14 +352,16 @@ export async function POST(req: NextRequest) {
     }
 
     // Create insertion log
-    const successfulInserts = results.filter(r => !r.error && !r._deduplicated);
+    const legacyResults = legacyIndexes.map((i) => results[i]);
+    const legacyItems = legacyIndexes.map((i) => items[i]);
+    const successfulInserts = legacyResults.filter(r => !r.error && !r._deduplicated);
     if (successfulInserts.length > 0) {
-      const marketNames = [...new Set(items.map(item => item.marketName).filter(Boolean))];
-      const sources = [...new Set(items.map(item => item.source === "receipt" ? "receipt" : "promo"))];
+      const marketNames = [...new Set(legacyItems.map(item => item.marketName).filter(Boolean))];
+      const sources = [...new Set(legacyItems.map(item => item.source === "receipt" ? "receipt" : "promo"))];
 
       const summary = `${successfulInserts.length} preço${successfulInserts.length > 1 ? 's' : ''} inserido${successfulInserts.length > 1 ? 's' : ''}${marketNames.length > 0 ? ` - ${marketNames.join(', ')}` : ''}`;
 
-      const firstPromoValidUntil = items.find(item => item.promoValidUntil)?.promoValidUntil;
+      const firstPromoValidUntil = legacyItems.find(item => item.promoValidUntil)?.promoValidUntil;
       let validUntil: Date | null = null;
       if (firstPromoValidUntil) {
         const d = new Date(firstPromoValidUntil);
@@ -358,16 +377,18 @@ export async function POST(req: NextRequest) {
         summary,
         details: {
           insertedPrices: successfulInserts,
-          totalRequested: items.length,
-          duplicates: results.filter(r => r._deduplicated).length,
-          errors: results.filter(r => r.error).length,
+          totalRequested: legacyItems.length,
+          duplicates: legacyResults.filter(r => r._deduplicated).length,
+          errors: legacyResults.filter(r => r.error).length,
         },
         itemCount: successfulInserts.length,
         promoValidUntil: validUntil,
       });
     }
 
-    return NextResponse.json({ success: true, data: results });
+    return NextResponse.json({ success: true, data: results }, includesProof ? {
+      headers: { "Cache-Control": "private, no-store" },
+    } : undefined);
   } catch (error) {
     console.error("Error saving prices:", error);
     return NextResponse.json(

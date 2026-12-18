@@ -8,6 +8,7 @@ import { matchAndPersist, matchProductToNeeds, getActiveNeeds } from "@/lib/matc
 import { findOrCreateMarket } from "@/lib/market-lookup";
 import { createInsertionLog } from "@/app/api/logs/route";
 import { inferGenericName, generateKeywords } from "@/lib/infer-generic-name";
+import { receiptProductSnapshot } from "@/lib/commercial-snapshots";
 
 // POST /api/receipts — salvar nota fiscal processada
 export async function POST(req: NextRequest) {
@@ -108,8 +109,11 @@ export async function POST(req: NextRequest) {
             quantity: String(quantity),
             unitPrice: String(unitPrice),
             totalPrice: String(totalPrice),
+            productSnapshot: receiptProductSnapshot(item),
           })
-          .returning();
+          .returning({ id: receiptItems.id, receiptId: receiptItems.receiptId,
+            productId: receiptItems.productId, quantity: receiptItems.quantity,
+            unitPrice: receiptItems.unitPrice, totalPrice: receiptItems.totalPrice });
 
         insertedItems.push(ri);
 

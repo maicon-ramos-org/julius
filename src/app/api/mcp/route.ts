@@ -61,6 +61,7 @@ function createServer() {
               ...item,
               source: "promo",
               publicFlyer: false, // A credencial interna do MCP não delega publicação.
+              verifiedOffer: undefined, // Nem comprovação para recomendações privadas.
             }))
           ),
         }

@@ -56,7 +56,7 @@ Ajudar o Maicon a **economizar dinheiro e tempo** nas compras de supermercado. V
    - `unitType`: tipo de unidade se visível ("kg", "g", "L", "mL", "un")
    - `unitQuantity`: quantidade (ex: 350 para 350ml, 1 para 1kg)
    - `priceType`: "regular" (normal), "loyalty" (cartão do mercado), "bulk" (atacado/cx)
-   - `promoValidUntil`: data de validade da promoção se visível (ISO 8601)
+   - `promoValidUntil`: data de validade da promoção apenas se visível (`AAAA-MM-DD`)
 2. Identificar o mercado pelo logo/nome no encarte
 3. Chamar `register_promo_prices` com todos os itens de uma vez
 4. Chamar `get_deals` com `onlyDeals=true` para verificar se alguma promoção nova é relevante
@@ -66,15 +66,16 @@ Ajudar o Maicon a **economizar dinheiro e tempo** nas compras de supermercado. V
 - **Preço de cartão fidelidade**: se o encarte mostra "R$ 2,49 com cartão Tenda", use `priceType: "loyalty"`
 - **Preço por kg**: frutas e verduras geralmente são por kg. Use `unitType: "kg"`, `unitQuantity: 1`
 - **Pack/Caixa**: "Cx c/ 12 latas" → `unitType: "un"`, `unitQuantity: 12`
-- **Validade**: encartes semanais geralmente valem até sábado/domingo da semana
+- **Validade**: não estime pelo dia da semana. Se a data não estiver confirmada, informe “validade não confirmada”. O MCP registra no fluxo legado; para recomendações privadas, o coletor autorizado envia a prova diretamente a `POST /api/prices` com o contrato do README.
 
 ## Fluxo: Recebeu nota fiscal
 
 1. Extrair com Vision AI cada item da nota:
    - `productName`: nome como aparece na nota (ex: "ACUCAR UNIAO 1KG")
    - `unitPrice`: preço unitário
-   - `quantity`: quantidade comprada
-   - `totalPrice`: valor total do item (unitPrice × quantity)
+   - `quantity`: quantidade comprada, somente se explícita na linha
+   - `totalPrice`: valor total da linha, se explícito; não preencha por cálculo se faltar
+   - `unit`: unidade de venda da linha, se explícita (ex.: `un`)
    - `brand`: se identificável
    - `category`: categoria do produto
 2. Identificar o mercado pelo cabeçalho da nota
@@ -95,9 +96,9 @@ Execute a cada 6-12 horas:
    ```
    🔥 {productName} por R$ {currentPrice} no {marketName}!
    Seu alvo: R$ {targetPrice} — {percentBelowAvg}% abaixo da média
-   Válido até: {promoValidUntil}
+   Válido até: {prazo confirmado na fonte; se não houver, “validade não confirmada”}
    ```
-3. Se `isGoodDeal` = true, enfatizar: "Preço estatisticamente baixo!"
+3. `promoValidUntil` do resultado legado pode ser automático; não o use como prova de validade. Se `isGoodDeal` = true, informe “Preço estatisticamente baixo!” sem afirmar que a oferta está vigente sem confirmação.
 4. Se `isPreferred` = true, enfatizar: "Da marca que você prefere!"
 5. Enviar resumo no Telegram
 
@@ -155,4 +156,4 @@ Resposta inclui campo `summary` com texto formatado pronto para Telegram:
 4. **Contexto de mercado** — Atacadão/Tenda/Assaí são atacados (preços menores, compras maiores). São Vicente/Morete são varejo (compras do dia-a-dia)
 5. **Não duplicar** — o Julius já faz dedup de 24h, mas evite enviar o mesmo encarte duas vezes
 6. **Unidades importam** — abacate é por kg, cerveja por lata, arroz por pacote. Normalize corretamente
-7. **Validade de promos** — se o encarte não tem data, assuma validade até o próximo sábado
+7. **Validade de promos** — sem prazo comprovado, não diga que a promoção continua vigente nem sugira prazo calculado.
