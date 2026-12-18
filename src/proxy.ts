@@ -1,22 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 
-export async function middleware(request: NextRequest) {
+async function hasPrivateSession(request: NextRequest) {
+  const allowed = process.env.JULIUS_PRIVATE_USER_IDS?.split(",").map((id) => id.trim()).filter(Boolean) ?? [];
+  if (!allowed.length || !(
+    request.cookies.has("better-auth.session_token") || request.cookies.has("__Secure-better-auth.session_token")
+  )) return false;
+  try {
+    const session = await auth.api.getSession({ headers: request.headers, query: { disableCookieCache: true, disableRefresh: true } });
+    return Boolean(session && allowed.includes(session.user.id));
+  } catch {
+    return false;
+  }
+}
+
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname === "/ofertas/embutido") return NextResponse.next();
   if (pathname === "/") return addSecurityHeaders(NextResponse.next());
 
   // Allow auth API routes
-  if (pathname.startsWith("/api/auth")) {
+  if (pathname.startsWith("/api/auth/")) {
     return addSecurityHeaders(NextResponse.next());
   }
 
   // Login page: if already has session cookie, redirect to the private dashboard
-  if (pathname.startsWith("/login")) {
-    const sessionToken =
-      request.cookies.get("better-auth.session_token")?.value ||
-      request.cookies.get("__Secure-better-auth.session_token")?.value;
-    if (sessionToken) {
+  if (pathname === "/login") {
+    if (await hasPrivateSession(request)) {
       return addSecurityHeaders(NextResponse.redirect(new URL("/painel", request.url)));
     }
     return addSecurityHeaders(NextResponse.next());
@@ -25,20 +36,13 @@ export async function middleware(request: NextRequest) {
   // Protect API routes — check API key or session cookie
   if (pathname.startsWith("/api/")) {
     // Check API key first (for agent/programmatic access)
-    const authHeader = request.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      const apiKey = authHeader.slice(7);
-      if (apiKey === process.env.JULIUS_API_KEY) {
-        return addSecurityHeaders(NextResponse.next());
-      }
+    const apiKey = process.env.JULIUS_API_KEY;
+    if (apiKey && request.headers.get("authorization") === `Bearer ${apiKey}`) {
+      return addSecurityHeaders(NextResponse.next());
     }
 
     // Fall back to session cookie (browser users)
-    const sessionToken =
-      request.cookies.get("better-auth.session_token")?.value ||
-      request.cookies.get("__Secure-better-auth.session_token")?.value;
-
-    if (!sessionToken) {
+    if (!(await hasPrivateSession(request))) {
       return addSecurityHeaders(
         NextResponse.json({ error: "Unauthorized" }, { status: 401 })
       );
@@ -48,11 +52,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Protect app pages — redirect to login if not authenticated
-  const sessionToken =
-    request.cookies.get("better-auth.session_token")?.value ||
-    request.cookies.get("__Secure-better-auth.session_token")?.value;
-
-  if (!sessionToken) {
+  if (!(await hasPrivateSession(request))) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return addSecurityHeaders(NextResponse.redirect(loginUrl));
@@ -79,8 +79,8 @@ export const config = {
      * Match all paths except:
      * - _next/static (static files)
      * - _next/image (image optimization)
-     * - favicon.ico, icons, images
+     * - favicon.ico
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static/|_next/image$|favicon\\.ico$).*)",
   ],
 };

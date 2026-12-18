@@ -139,8 +139,10 @@ export async function POST(req: NextRequest) {
       const price = positiveNumber(item.price);
       const source = item.source === "receipt" ? "receipt" : "promo";
       const publicWindow = publicFlyerWindow(item);
-      if (item.publicFlyer === true && (!canPublish || !publicWindow)) {
-        results.push({ error: "Public offers require API authorization, a public flyer and valid calendar dates" });
+      const publicProduct = sanitize(item.productName);
+      const publicMarket = sanitize(item.marketName);
+      if (item.publicFlyer === true && (!canPublish || !publicWindow || !publicProduct || !publicMarket || publicProduct.length > 255 || publicMarket.length > 255)) {
+        results.push({ error: "Public offers require API authorization, public product and market names, and valid calendar dates" });
         continue;
       }
 
@@ -258,6 +260,8 @@ export async function POST(req: NextRequest) {
             eq(prices.priceType, priceType),
             publicWindow ? eq(prices.source, "promo") : undefined,
             publicWindow ? eq(prices.publicFlyerEndsOn, publicWindow.endsOn) : undefined,
+            publicWindow && publicProduct ? eq(prices.publicFlyerProduct, publicProduct) : undefined,
+            publicWindow && publicMarket ? eq(prices.publicFlyerMarket, publicMarket) : undefined,
             publicWindow ? (publicWindow.startsOn ? eq(prices.publicFlyerStartsOn, publicWindow.startsOn) : isNull(prices.publicFlyerStartsOn)) : undefined,
             gte(prices.createdAt, oneDayAgo)
           )
@@ -306,6 +310,8 @@ export async function POST(req: NextRequest) {
           promoValidUntil,
           publicFlyerStartsOn: publicWindow?.startsOn ?? null,
           publicFlyerEndsOn: publicWindow?.endsOn ?? null,
+          publicFlyerProduct: publicWindow ? publicProduct : null,
+          publicFlyerMarket: publicWindow ? publicMarket : null,
         })
         .returning();
 

@@ -1,24 +1,24 @@
 import "server-only";
 
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { markets, prices, products } from "@/db/schema";
+import { prices } from "@/db/schema";
 import { todayInSaoPaulo } from "./public-flyer";
 
 export function loadPublicOffers(now = new Date()) {
   const today = todayInSaoPaulo(now);
   const latest = db.selectDistinctOn([prices.productId, prices.marketId, prices.priceType], {
-    product: sql<string>`${products.name}`.as("produto"),
-    market: sql<string>`${markets.name}`.as("mercado"),
+    product: sql<string>`${prices.publicFlyerProduct}`.as("produto"),
+    market: sql<string>`${prices.publicFlyerMarket}`.as("mercado"),
     price: prices.price,
     type: prices.priceType,
     endsOn: sql<string>`${prices.publicFlyerEndsOn}::text`.as("validade"),
   })
     .from(prices)
-    .innerJoin(products, eq(products.id, prices.productId))
-    .innerJoin(markets, eq(markets.id, prices.marketId))
     .where(and(
       eq(prices.source, "promo"),
+      isNotNull(prices.publicFlyerProduct),
+      isNotNull(prices.publicFlyerMarket),
       gte(prices.publicFlyerEndsOn, today),
       or(isNull(prices.publicFlyerStartsOn), lte(prices.publicFlyerStartsOn, today)),
       gt(prices.price, "0"),

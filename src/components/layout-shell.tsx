@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Sidebar } from "./sidebar";
 
-// Apresentação apenas: a proteção das páginas continua no middleware.
+// Apresentação apenas: a proteção das páginas continua no proxy.
 export function LayoutShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   if (path === "/" || path === "/ofertas/embutido" || path === "/login") return children;
