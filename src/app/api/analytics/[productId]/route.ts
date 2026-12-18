@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { getProductStats, getBestPrice } from "@/lib/price-analytics";
 import { db } from "@/db";
 import { productNeeds, needs } from "@/db/schema";
@@ -6,9 +7,11 @@ import { eq } from "drizzle-orm";
 
 // GET /api/analytics/[productId] — detailed price analytics for a product
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ productId: string }> }
 ) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { productId: productIdStr } = await params;
     const productId = parseInt(productIdStr);

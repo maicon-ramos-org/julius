@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { prices, markets, products } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
@@ -7,6 +8,8 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ productId: string }> }
 ) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { productId } = await params;
     const pid = parseInt(productId);

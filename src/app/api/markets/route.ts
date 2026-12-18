@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { markets, prices, products, receipts } from "@/db/schema";
 import { eq, sql, gte, and, desc } from "drizzle-orm";
@@ -6,7 +7,9 @@ import { sanitize } from "@/lib/validation";
 import { normalizeText } from "@/lib/normalize";
 
 // GET /api/markets — list markets with stats
-export async function GET() {
+export async function GET(req: Request) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const allMarkets = await db
       .select()
@@ -108,6 +111,8 @@ export async function GET() {
 
 // POST /api/markets — criar mercado
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     const name = sanitize(body.name);
@@ -147,6 +152,8 @@ export async function POST(req: NextRequest) {
 
 // PUT /api/markets — atualizar mercado
 export async function PUT(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     if (!body.id) {
@@ -179,6 +186,8 @@ export async function PUT(req: NextRequest) {
 
 // DELETE /api/markets — deletar mercado
 export async function DELETE(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = parseInt(searchParams.get("id") || "");

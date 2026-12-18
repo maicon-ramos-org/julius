@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 
 // POST /api/upload — converte imagem para data URL (base64)
 // Funciona em ambiente serverless (Vercel) sem precisar de filesystem
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const data = await req.formData();
     const file: File | null = data.get("file") as unknown as File;

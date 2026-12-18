@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { insertionLogs, markets } from "@/db/schema";
 import { desc, gte, lte, eq, and, sql, or } from "drizzle-orm";
@@ -39,6 +40,8 @@ export async function createInsertionLog({
 
 // GET /api/logs - listar logs com paginação e filtros
 export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
 
@@ -125,6 +128,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/logs - criar log manualmente (para uso interno)
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     const { action, source, marketName, summary, details, itemCount, promoValidUntil } = body;

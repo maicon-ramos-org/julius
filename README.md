@@ -36,7 +36,7 @@ Para publicar uma oferta confirmada, o coletor autorizado envia `source: "promo"
 
 Antes de publicar a versão do Julius, aplique `drizzle/0002_public_flyer_window.sql` e `drizzle/0003_public_flyer_labels.sql` no banco de destino pelo fluxo de migração do projeto. As colunas são aditivas e começam nulas; **não faça preenchimento retroativo indiscriminado**. Registros legados continuam no painel privado; somente os encartes conferidos e enviados com o sinalizador aparecem nas páginas públicas. Valide pelo menos uma oferta real de encarte antes de publicar a interface do Agent OS.
 
-Configure no servidor `JULIUS_PRIVATE_USER_IDS` com os IDs existentes das contas autorizadas no Better Auth (separados por vírgulas). Sem essa configuração, sessões de navegador não abrem o painel. O autocadastro foi desativado porque o painel e as APIs usam um acervo pessoal comum. A chave usada pelos coletores continua independente da sessão do navegador. Valide primeiro o acesso da conta existente em ambiente controlado.
+Configure no servidor `JULIUS_PRIVATE_USER_IDS` com os IDs existentes das contas autorizadas no Better Auth (separados por vírgulas). Sem essa configuração, sessões de navegador não abrem o painel. O autocadastro foi desativado porque o painel e as APIs usam um acervo pessoal comum. Cada operação privada também confere autorização antes de acessar o acervo, independentemente do proxy. A chave usada pelos coletores continua independente da sessão do navegador. Valide primeiro o acesso da conta existente em ambiente controlado.
 
 ### 3. Gerar e aplicar migrations
 

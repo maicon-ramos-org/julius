@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { products, prices, markets, receiptItems, shoppingList, productNeeds } from "@/db/schema";
 import { eq, desc, sql, and, gte } from "drizzle-orm";
@@ -6,6 +7,8 @@ import { sanitize, positiveNumber } from "@/lib/validation";
 
 // GET /api/products — listar produtos com melhor preço (single query, no N+1)
 export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search");
@@ -127,6 +130,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/products — criar produto
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     const name = sanitize(body.name);
@@ -167,6 +172,8 @@ export async function POST(req: NextRequest) {
 
 // PUT /api/products — atualizar produto
 export async function PUT(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     if (!body.id) {
@@ -202,6 +209,8 @@ export async function PUT(req: NextRequest) {
 
 // DELETE /api/products — deletar produto
 export async function DELETE(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = parseInt(searchParams.get("id") || "");

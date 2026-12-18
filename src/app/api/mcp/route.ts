@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { privateApiDenial } from "@/lib/private-access";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { db } from "@/db";
@@ -597,6 +598,8 @@ function createServer() {
 
 // Handle each request with a fresh transport (stateless mode for serverless)
 async function handleMcpRequest(req: Request): Promise<Response> {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless
     enableJsonResponse: true,

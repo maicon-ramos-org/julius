@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { receipts, receiptItems, products, markets, prices, needs, shoppingList } from "@/db/schema";
 import { eq, desc, sql } from "drizzle-orm";
@@ -10,6 +11,8 @@ import { inferGenericName, generateKeywords } from "@/lib/infer-generic-name";
 
 // POST /api/receipts — salvar nota fiscal processada
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
     const { marketId, marketName, total, date, imageUrl, items } = body;
@@ -218,7 +221,9 @@ export async function POST(req: NextRequest) {
 }
 
 // GET /api/receipts — listar notas fiscais com itens
-export async function GET() {
+export async function GET(req: Request) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const allReceipts = await db
       .select({
@@ -295,6 +300,8 @@ export async function GET() {
 
 // DELETE /api/receipts — deletar nota fiscal e seus itens
 export async function DELETE(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = parseInt(searchParams.get("id") || "");

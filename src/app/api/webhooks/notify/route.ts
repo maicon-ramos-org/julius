@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { needs, productNeeds, products, prices, markets } from "@/db/schema";
 import { eq, desc, gte, and, or, isNull, sql } from "drizzle-orm";
@@ -141,7 +142,9 @@ async function getDeals(): Promise<DealNotification[]> {
 }
 
 // GET — n8n polls this endpoint
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const deals = await getDeals();
 
@@ -176,7 +179,9 @@ export async function GET() {
 }
 
 // POST — triggers deal check and optionally forwards to WEBHOOK_ALERTS_URL
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const deals = await getDeals();
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { needs, productNeeds, products, prices, markets } from "@/db/schema";
 import { eq, desc, gte, and, sql, or, isNull, inArray } from "drizzle-orm";
@@ -41,6 +42,8 @@ interface DealInfo {
 //   ?needId=<id>    — filter by specific need
 //   ?onlyDeals=true — only return needs that have active deals below target
 export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const marketFilter = searchParams.get("market");

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { hasServiceAccess, privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { prices, products, markets } from "@/db/schema";
 import { eq, desc, gte, and, sql, or, isNull } from "drizzle-orm";
@@ -118,6 +119,8 @@ function calcNormalized(
 
 // POST /api/prices - salvar preços extraídos de promoções
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
 
@@ -133,8 +136,7 @@ export async function POST(req: NextRequest) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const results: Array<Record<string, any>> = [];
-    const apiKey = process.env.JULIUS_API_KEY;
-    const canPublish = Boolean(apiKey) && req.headers.get("authorization") === `Bearer ${apiKey}`;
+    const canPublish = hasServiceAccess(req);
     for (const item of items) {
       const price = positiveNumber(item.price);
       const source = item.source === "receipt" ? "receipt" : "promo";
@@ -377,6 +379,8 @@ export async function POST(req: NextRequest) {
 
 // GET /api/prices - listar promoções recentes (últimos 7 dias)
 export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const activeOnly = searchParams.get("activeOnly") === "true";
@@ -433,6 +437,8 @@ export async function GET(req: NextRequest) {
 
 // DELETE /api/prices - deletar um registro de preço
 export async function DELETE(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = parseInt(searchParams.get("id") || "");

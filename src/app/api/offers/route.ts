@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { prices, products, markets, productNeeds, needs } from "@/db/schema";
 import { eq, desc, gte, and, sql, inArray } from "drizzle-orm";
 
 // GET /api/offers — promoções válidas com critério de validade
 export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const market = searchParams.get("market");

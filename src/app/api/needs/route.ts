@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { needs } from "@/db/schema";
 import { eq, asc } from "drizzle-orm";
@@ -6,6 +7,8 @@ import { rematchAllProducts } from "@/lib/match-engine";
 
 // GET /api/needs — listar necessidades
 export async function GET(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const activeFilter = searchParams.get("active");
@@ -28,6 +31,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/needs — criar necessidade
 export async function POST(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
 
@@ -66,6 +71,8 @@ export async function POST(req: NextRequest) {
 
 // PUT /api/needs — atualizar necessidade
 export async function PUT(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const body = await req.json();
 
@@ -113,6 +120,8 @@ export async function PUT(req: NextRequest) {
 
 // DELETE /api/needs — deletar ou desativar necessidade
 export async function DELETE(req: NextRequest) {
+  const denied = await privateApiDenial(req);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

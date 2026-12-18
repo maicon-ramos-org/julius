@@ -1,18 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-
-async function hasPrivateSession(request: NextRequest) {
-  const allowed = process.env.JULIUS_PRIVATE_USER_IDS?.split(",").map((id) => id.trim()).filter(Boolean) ?? [];
-  if (!allowed.length || !(
-    request.cookies.has("better-auth.session_token") || request.cookies.has("__Secure-better-auth.session_token")
-  )) return false;
-  try {
-    const session = await auth.api.getSession({ headers: request.headers, query: { disableCookieCache: true, disableRefresh: true } });
-    return Boolean(session && allowed.includes(session.user.id));
-  } catch {
-    return false;
-  }
-}
+import { hasPrivateSession, privateApiDenial } from "@/lib/private-access";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -35,20 +22,7 @@ export async function proxy(request: NextRequest) {
 
   // Protect API routes — check API key or session cookie
   if (pathname.startsWith("/api/")) {
-    // Check API key first (for agent/programmatic access)
-    const apiKey = process.env.JULIUS_API_KEY;
-    if (apiKey && request.headers.get("authorization") === `Bearer ${apiKey}`) {
-      return addSecurityHeaders(NextResponse.next());
-    }
-
-    // Fall back to session cookie (browser users)
-    if (!(await hasPrivateSession(request))) {
-      return addSecurityHeaders(
-        NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-      );
-    }
-
-    return addSecurityHeaders(NextResponse.next());
+    return addSecurityHeaders((await privateApiDenial(request)) ?? NextResponse.next());
   }
 
   // Protect app pages — redirect to login if not authenticated
