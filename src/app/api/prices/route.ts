@@ -2,17 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { hasServiceAccess, privateApiDenial } from "@/lib/private-access";
 import { db } from "@/db";
 import { prices, products, markets } from "@/db/schema";
-import { eq, desc, gte, and, sql, or, isNull, getTableColumns } from "drizzle-orm";
+import { eq, desc, gte, and, or, isNull } from "drizzle-orm";
 import { sanitize, positiveNumber, positiveInt } from "@/lib/validation";
 import { matchAndPersist } from "@/lib/match-engine";
 import { findOrCreateMarket } from "@/lib/market-lookup";
 import { createInsertionLog } from "@/app/api/logs/route";
 import { publicFlyerWindow } from "@/lib/public-flyer";
-import { verifiedOfferSnapshot } from "@/lib/commercial-snapshots";
-import { normalizeText } from "@/lib/normalize";
-import { hasQuantityCondition, positive } from "@/lib/recommendation-package";
-
-const { verifiedOffer: privateProofColumn, ...priceResponseColumns } = getTableColumns(prices);
+import { storeVerifiedOffer } from "@/lib/store-verified-offer";
 
 // Price sanity check thresholds by category keyword (BRL)
 const PRICE_RANGES: Record<string, { min: number; max: number }> = {
@@ -132,7 +128,8 @@ export async function POST(req: NextRequest) {
     // Suporta array ou objeto único
     const items = Array.isArray(body) ? body : [body];
     const canPublish = hasServiceAccess(req);
-    if (!canPublish && items.some((item) => item?.verifiedOffer !== undefined)) {
+    const includesProof = items.some((item) => item?.verifiedOffer !== undefined);
+    if (!canPublish && includesProof) {
       return NextResponse.json({ error: "Verified offers require service authorization" }, {
         status: 403, headers: { "Cache-Control": "private, no-store" },
       });
@@ -147,20 +144,20 @@ export async function POST(req: NextRequest) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const results: Array<Record<string, any>> = [];
+    // Metadados privados, mesmo em lote misto, não alimentam os logs do legado.
+    const legacyIndexes: number[] = [];
     for (const item of items) {
       if (!item || typeof item !== "object" || Array.isArray(item)) {
         results.push({ error: "Invalid price item" });
         continue;
       }
-      const price = positiveNumber(item.price);
-      const source = item.source === "receipt" ? "receipt" : "promo";
-      const verifiedOffer = verifiedOfferSnapshot(item);
-      const verifiedPrice = typeof item.price === "number" || typeof item.price === "string" ? positive(item.price) : null;
-      if (item.verifiedOffer !== undefined && (!verifiedOffer || !verifiedPrice ||
-        hasQuantityCondition(verifiedOffer.product) || hasQuantityCondition(sanitize(item.unit) ?? ""))) {
-        results.push({ error: "Invalid verified offer: provide civil dates, product, branch, price, regular/loyalty and a simple reference" });
+      if (item.verifiedOffer !== undefined) {
+        results.push(await storeVerifiedOffer(item));
         continue;
       }
+      legacyIndexes.push(results.length);
+      const price = positiveNumber(item.price);
+      const source = item.source === "receipt" ? "receipt" : "promo";
       const publicWindow = publicFlyerWindow(item);
       const publicProduct = sanitize(item.productName);
       const publicMarket = sanitize(item.marketName);
@@ -177,22 +174,6 @@ export async function POST(req: NextRequest) {
 
       const itemUnitType = sanitize(item.unitType);
       const itemUnitQuantity = positiveNumber(item.unitQuantity);
-
-      // IDs fornecidos não podem apontar para outro produto/filial.
-      if (verifiedOffer && pId) {
-        const [catalog] = await db.select({ name: products.name }).from(products).where(eq(products.id, pId)).limit(1);
-        if (!catalog || normalizeText(catalog.name) !== normalizeText(verifiedOffer.product)) {
-          results.push({ error: "Verified product does not match productId" });
-          continue;
-        }
-      }
-      if (verifiedOffer && mId) {
-        const [branch] = await db.select({ name: markets.name }).from(markets).where(eq(markets.id, mId)).limit(1);
-        if (!branch || normalizeText(branch.name) !== normalizeText(verifiedOffer.market)) {
-          results.push({ error: "Verified branch does not match marketId" });
-          continue;
-        }
-      }
 
       // Se mandou nome ao invés de ID, criar/buscar
       if (!pId && productName) {
@@ -221,26 +202,14 @@ export async function POST(req: NextRequest) {
 
       // Market lookup with accent/whitespace normalization
       if (!mId && marketName) {
-        if (verifiedOffer) {
-          // A busca parcial do legado pode unir duas filiais da mesma rede.
-          const candidates = await db.select({ id: markets.id, name: markets.name }).from(markets).orderBy(markets.id);
-          const branch = candidates.find(({ name }) => normalizeText(name) === normalizeText(marketName));
-          if (branch) {
-            mId = branch.id;
-          } else {
-            const [created] = await db.insert(markets).values({ name: marketName }).returning({ id: markets.id });
-            mId = created.id;
-          }
-        } else {
-          mId = await findOrCreateMarket(marketName);
-        }
+        mId = await findOrCreateMarket(marketName);
       }
 
-      // A inferência legada de clube não sobrescreve atacado nem uma condição verificada.
+      // A inferência legada de clube não sobrescreve atacado.
       let priceType = ["regular", "loyalty", "bulk"].includes(item.priceType)
         ? item.priceType
         : "regular";
-      if (mId && priceType !== "bulk" && !verifiedOffer) {
+      if (mId && priceType !== "bulk") {
         const [market] = await db
           .select({ hasLoyalty: markets.hasLoyalty })
           .from(markets)
@@ -252,7 +221,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (!pId || !mId || !price) {
-        results.push({ error: "Missing productId/marketId/price", ...(verifiedOffer ? {} : { item }) });
+        results.push({ error: "Missing productId/marketId/price", item });
         continue;
       }
 
@@ -300,7 +269,7 @@ export async function POST(req: NextRequest) {
       oneDayAgo.setDate(oneDayAgo.getDate() - 1);
 
       const [duplicate] = await db
-        .select(priceResponseColumns)
+        .select()
         .from(prices)
         .where(
           and(
@@ -308,7 +277,6 @@ export async function POST(req: NextRequest) {
             eq(prices.marketId, mId),
             eq(prices.price, String(price)),
             eq(prices.priceType, priceType),
-            verifiedOffer ? sql`${privateProofColumn} = ${JSON.stringify(verifiedOffer)}::jsonb` : isNull(privateProofColumn),
             publicWindow ? eq(prices.source, "promo") : undefined,
             publicWindow ? eq(prices.publicFlyerEndsOn, publicWindow.endsOn) : undefined,
             publicWindow && publicProduct ? eq(prices.publicFlyerProduct, publicProduct) : undefined,
@@ -363,9 +331,8 @@ export async function POST(req: NextRequest) {
           publicFlyerEndsOn: publicWindow?.endsOn ?? null,
           publicFlyerProduct: publicWindow ? publicProduct : null,
           publicFlyerMarket: publicWindow ? publicMarket : null,
-          verifiedOffer,
         })
-        .returning(priceResponseColumns);
+        .returning();
 
       // Run matching against active needs
       try {
@@ -385,14 +352,16 @@ export async function POST(req: NextRequest) {
     }
 
     // Create insertion log
-    const successfulInserts = results.filter(r => !r.error && !r._deduplicated);
+    const legacyResults = legacyIndexes.map((i) => results[i]);
+    const legacyItems = legacyIndexes.map((i) => items[i]);
+    const successfulInserts = legacyResults.filter(r => !r.error && !r._deduplicated);
     if (successfulInserts.length > 0) {
-      const marketNames = [...new Set(items.map(item => item.marketName).filter(Boolean))];
-      const sources = [...new Set(items.map(item => item.source === "receipt" ? "receipt" : "promo"))];
+      const marketNames = [...new Set(legacyItems.map(item => item.marketName).filter(Boolean))];
+      const sources = [...new Set(legacyItems.map(item => item.source === "receipt" ? "receipt" : "promo"))];
 
       const summary = `${successfulInserts.length} preço${successfulInserts.length > 1 ? 's' : ''} inserido${successfulInserts.length > 1 ? 's' : ''}${marketNames.length > 0 ? ` - ${marketNames.join(', ')}` : ''}`;
 
-      const firstPromoValidUntil = items.find(item => item.promoValidUntil)?.promoValidUntil;
+      const firstPromoValidUntil = legacyItems.find(item => item.promoValidUntil)?.promoValidUntil;
       let validUntil: Date | null = null;
       if (firstPromoValidUntil) {
         const d = new Date(firstPromoValidUntil);
@@ -408,16 +377,18 @@ export async function POST(req: NextRequest) {
         summary,
         details: {
           insertedPrices: successfulInserts,
-          totalRequested: items.length,
-          duplicates: results.filter(r => r._deduplicated).length,
-          errors: results.filter(r => r.error).length,
+          totalRequested: legacyItems.length,
+          duplicates: legacyResults.filter(r => r._deduplicated).length,
+          errors: legacyResults.filter(r => r.error).length,
         },
         itemCount: successfulInserts.length,
         promoValidUntil: validUntil,
       });
     }
 
-    return NextResponse.json({ success: true, data: results });
+    return NextResponse.json({ success: true, data: results }, includesProof ? {
+      headers: { "Cache-Control": "private, no-store" },
+    } : undefined);
   } catch (error) {
     console.error("Error saving prices:", error);
     return NextResponse.json(

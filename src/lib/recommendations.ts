@@ -1,5 +1,5 @@
 import { normalizeText } from "./normalize";
-import { exactTargetUnit, offerPackage, packageLabel, positive, sameProductPackage } from "./recommendation-package";
+import { exactTargetUnit, readPackage, packageLabel, positive, sameProductPackage } from "./recommendation-package";
 import type { ProductSnapshot } from "./commercial-snapshots";
 import { civilDate } from "./public-flyer";
 
@@ -10,17 +10,13 @@ type Reason = "reposicao" | "meta" | "historico";
 export type Offer = {
   skuId: number;
   product: string;
-  catalogProduct?: string;
   category?: string | null;
   brand: string | null;
   market: string;
   unit: string | null;
   unitType: string | null;
   unitQuantity: Amount;
-  flyerProduct: string | null;
   price: Amount;
-  normalizedPrice: Amount;
-  normalizedUnit: string | null;
   condition: string;
   endsOn: string;
 };
@@ -28,7 +24,6 @@ export type NeedLink = {
   skuId: number;
   needId: number;
   name: string;
-  keywords: string[];
   category?: string | null;
   targetPrice: Amount;
   targetUnit: string | null;
@@ -97,63 +92,44 @@ function cadenceRemaining(dates: Iterable<number>, today: number): number | null
 }
 
 const terms = (text: string) => normalizeText(text).replace(/[^a-z0-9]+/g, " ").trim();
-const containsTerm = (label: string, term: string) => term.length >= 2 && ` ${label} `.includes(` ${term} `);
-const startsWithTerm = (label: string, term: string) => term.length >= 2 && (label === term || label.startsWith(`${term} `));
-const neutralModifiers = new Set(["tradicional", "organico", "organica", "premium", "integral"]);
+type Pack = NonNullable<ReturnType<typeof readPackage>>;
 
-function purchaseHistory(purchases: Purchase[], today: number, offer: Offer, pack: NonNullable<ReturnType<typeof offerPackage>>) {
-  const pricesByDay = new Map<number, number[]>();
-  const legacyDays = new Set<number>();
-  let conflictingSnapshot = false;
-  const catalogBrand = terms(offer.brand ?? "");
-  const catalogProduct = offer.catalogProduct ?? offer.product;
-  const legacySkuMakesSense = pack.explicitInName && containsTerm(pack.identity, catalogBrand) &&
-    sameProductPackage({ ...offer, product: catalogProduct }, pack);
+function purchaseHistory(purchases: Purchase[], today: number, offer: Offer, pack: Pack) {
+  const pricesByDay = new Map<number, Set<number>>();
+  const offerBrand = terms(offer.brand ?? "");
   for (const purchase of purchases) {
+    if (!offerBrand || !purchase.snapshot?.unit || terms(purchase.snapshot.brand ?? "") !== offerBrand) continue;
     const day = dayNumber(purchase.day);
     const qty = positive(purchase.quantity);
     const unit = positive(purchase.price);
     const total = positive(purchase.total);
     if (!Number.isFinite(day) || day > today || day < today - recommendationHistoryDays || !qty || !Number.isSafeInteger(qty) || !unit || !total) continue;
-    if (Math.abs(qty * unit - total) > 0.005001 * (qty + 1)) continue;
-    if (!purchase.snapshot) {
-      if (legacySkuMakesSense) legacyDays.add(day);
-      continue;
-    }
-    const { name, brand, ...presentation } = purchase.snapshot;
-    const purchaseBrand = terms(brand ?? "") || catalogBrand;
-    if (!pack.explicitInName || !containsTerm(pack.identity, purchaseBrand) || !sameProductPackage({ product: name, ...presentation }, pack)) {
-      conflictingSnapshot = true;
-      continue;
-    }
-    const prices = pricesByDay.get(day);
-    if (prices) prices.push(unit);
-    else pricesByDay.set(day, [unit]);
+    const unitCents = Math.round(unit * 100);
+    if (unitCents * qty !== Math.round(total * 100)) continue;
+    const { name, ...presentation } = purchase.snapshot;
+    if (!sameProductPackage({ product: name, ...presentation }, pack)) continue;
+    // Uma observação reimportada não pode deslocar a mediana diária.
+    const prices = pricesByDay.get(day) ?? new Set<number>();
+    prices.add(unitCents);
+    pricesByDay.set(day, prices);
   }
-  const proofCadence = cadenceRemaining(pricesByDay.keys(), today);
-  const frequency = new Set([...pricesByDay.keys(), ...legacyDays]);
+  const restockIn = cadenceRemaining(pricesByDay.keys(), today);
   return {
-    reference: proofCadence !== null ? median([...pricesByDay.values()].map(median)) : null,
-    restockIn: proofCadence ?? (conflictingSnapshot ? null : cadenceRemaining(frequency, today)),
+    reference: restockIn !== null ? median([...pricesByDay.values()].map((prices) => median([...prices]))) / 100 : null,
+    restockIn,
   };
 }
 
-function matchStrength(offer: Offer, link: NeedLink): number {
-  const label = terms(offer.product);
+function sameTargetVariant(offer: Offer, pack: Pack, link: NeedLink): boolean {
   const brand = terms(offer.brand ?? "");
   const productCategory = terms(offer.category ?? "");
   const needCategory = terms(link.category ?? "");
-  if (productCategory && needCategory && productCategory !== needCategory) return 0;
-  const unbranded = brand && label.startsWith(`${brand} `) ? label.slice(brand.length + 1) : label;
-  const keywords = Array.isArray(link.keywords) ? link.keywords.filter((kw) => typeof kw === "string") : [];
-  return Math.max(0, ...[link.name, ...keywords].map((name) => {
-    const term = terms(name);
-    if (startsWithTerm(label, term) || startsWithTerm(unbranded, term)) return term.length;
-    // Uma categoria genérica em comum não confirma a identidade no meio de outro produto.
-    if (productCategory !== term || needCategory !== term || !containsTerm(unbranded, term)) return 0;
-    const prefix = ` ${unbranded} `.split(` ${term} `, 1)[0].trim();
-    return prefix.split(" ").every((word) => neutralModifiers.has(word)) ? term.length : 0;
-  }));
+  if (productCategory && needCategory && productCategory !== needCategory) return false;
+  const target = terms(link.name);
+  // Remova só a marca capturada, nunca qualificadores como descafeinado, extra forte ou integral.
+  // Keywords do vínculo fuzzy não representam a variante da meta.
+  const unbranded = brand ? ` ${pack.identity} `.replace(` ${brand} `, " ").trim() : pack.identity;
+  return Boolean(target && (target === pack.identity || target === unbranded || target === terms(offer.product)));
 }
 
 type Ranked = {
@@ -192,16 +168,14 @@ export function rankRecommendations(dia: string, offers: Offer[], needs: NeedLin
     const preco = positive(offer.price);
     const mercado = offer.market.trim();
     if (!preco || !mercado || (condicao !== "regular" && condicao !== "loyalty") || !civilDate(offer.endsOn) || offer.endsOn < dia) continue;
-    mercados.add(mercado);
-
-    const pack = offerPackage(offer, preco);
+    const pack = readPackage(offer);
     if (!pack) continue;
+    mercados.add(mercado);
     const history = purchaseHistory(histories.get(offer.skuId) ?? [], today, offer, pack);
     const matches = (links.get(offer.skuId) ?? []).flatMap((link) => {
-      const strength = matchStrength(offer, link);
-      const compatible = exactTargetUnit(link.targetUnit, pack);
-      return strength && (compatible || !link.targetUnit) ? [{ link, strength, target: compatible ? positive(link.targetPrice) : null }] : [];
-    }).sort((a, b) => (a.target ?? Infinity) - (b.target ?? Infinity) || b.strength - a.strength || a.link.needId - b.link.needId);
+      const target = positive(link.targetPrice);
+      return target && exactTargetUnit(link.targetUnit, pack) && sameTargetVariant(offer, pack, link) ? [{ link, target }] : [];
+    }).sort((a, b) => a.target - b.target || a.link.needId - b.link.needId);
     const target = matches[0]?.target ?? null;
     if (history.reference === null && target === null) continue;
 
@@ -214,11 +188,11 @@ export function rankRecommendations(dia: string, offers: Offer[], needs: NeedLin
     const validade = offer.endsOn;
     const janela = validade === dia || restockIn <= 0 ? "hoje" : "semana";
     const unidade = packageLabel(pack);
-    const produto = (offer.flyerProduct ?? offer.product).trim();
+    const produto = offer.product.trim();
     candidates.push({
       item: { produto, mercado, preco, validade, condicao, janela, motivo, economia: Math.round(savings), unidade },
       skuId: offer.skuId,
-      skuLabel: JSON.stringify([pack.identity, unidade]),
+      skuLabel: JSON.stringify([pack.identity, terms(offer.brand ?? ""), unidade]),
       needIds: matches.map(({ link }) => link.needId),
       pack: unidade,
       savings,

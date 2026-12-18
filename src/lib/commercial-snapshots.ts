@@ -1,13 +1,5 @@
 import { civilDate } from "./public-flyer";
-
-export type VerifiedOffer = {
-  startsOn: string;
-  endsOn: string;
-  product: string;
-  market: string;
-  condition: "regular" | "loyalty";
-  reference: string;
-};
+import { positive, readPackage } from "./recommendation-package";
 
 export type ProductSnapshot = {
   name: string;
@@ -17,42 +9,79 @@ export type ProductSnapshot = {
   unitQuantity: number | null;
 };
 
+type PriceItem = Record<string, unknown>;
+
 function label(value: unknown, max: number): string | null {
   if (typeof value !== "string" || /[\p{Cc}\p{Cf}]/u.test(value)) return null;
   const text = value.trim();
   return text && text.length <= max ? text : null;
 }
 
-export function verifiedOfferSnapshot(item: {
-  source?: unknown; verifiedOffer?: unknown; priceType?: unknown;
-  productName?: unknown; marketName?: unknown; promoStart?: unknown;
-  promoEnd?: unknown; promoValidUntil?: unknown;
-}): VerifiedOffer | null {
-  const proof = item.verifiedOffer;
-  if (!proof || typeof proof !== "object" || !("reference" in proof) || Object.keys(proof).length !== 1) return null;
-  const reference = proof.reference;
-  // Referência de arquivo/lote/página, nunca URL, caminho, query string ou texto livre.
-  if (typeof reference !== "string" || reference.trim() !== reference || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(reference)) return null;
-  const condition = item.priceType;
-  if (item.source !== "promo" || (condition !== "regular" && condition !== "loyalty")) return null;
-  const startsOn = civilDate(item.promoStart);
-  const endsOn = civilDate(item.promoEnd ?? item.promoValidUntil);
-  if (!startsOn || !endsOn || startsOn > endsOn) return null;
-  if ((item.promoEnd !== undefined && item.promoEnd !== endsOn) ||
-      (item.promoValidUntil !== undefined && item.promoValidUntil !== endsOn)) return null;
-  const product = label(item.productName, 255);
-  const market = label(item.marketName, 255);
-  return product && market ? { startsOn, endsOn, product, market, condition, reference } : null;
+// Sem coerções (booleanos, objetos, prefixos numéricos) ou arredondamento de OCR.
+function decimal(value: unknown, integerDigits: number, scale: number, allowComma = true): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const format = new RegExp(`^\\d{1,${integerDigits}}(?:${allowComma ? "[.,]" : "\\."}\\d{1,${scale}})?$`);
+  return format.test(String(value)) ? positive(String(value).replace(",", ".")) : null;
 }
 
-export function receiptProductSnapshot(item: {
-  productName?: unknown; brand?: unknown; unit?: unknown; unitType?: unknown; unitQuantity?: unknown;
-}): ProductSnapshot | null {
+function catalogId(value: unknown): number | null {
+  const id = typeof value === "string" && /^[1-9]\d{0,9}$/.test(value) ? Number(value) : value;
+  return typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2_147_483_647 ? id : null;
+}
+
+function productSnapshot(item: PriceItem): ProductSnapshot | null {
   const name = label(item.productName, 255);
-  if (!name) return null; // Um ID sozinho não comprova a identidade comprada.
+  const brand = label(item.brand, 255);
+  const unit = label(item.unit, 20);
   const unitType = label(item.unitType, 10);
-  const qty = typeof item.unitQuantity === "string" && /^\d+(?:[.,]\d+)?$/.test(item.unitQuantity)
-    ? Number(item.unitQuantity.replace(",", ".")) : item.unitQuantity;
-  const unitQuantity = typeof qty === "number" && Number.isFinite(qty) && qty > 0 ? qty : null;
-  return { name, brand: label(item.brand, 255), unit: label(item.unit, 20), unitType, unitQuantity };
+  const unitQuantity = decimal(item.unitQuantity, 7, 3);
+  if (!name || (item.brand != null && !brand) || (item.unit != null && !unit) ||
+      (item.unitType != null && !unitType) || (item.unitQuantity != null && !unitQuantity)) return null;
+  const product = { name, brand, unit, unitType, unitQuantity };
+  return readPackage({ ...product, product: name }) ? product : null;
+}
+
+export function verifiedOfferSnapshot(item: PriceItem, today: string) {
+  if (item.source !== "promo" || (item.publicFlyer !== undefined && item.publicFlyer !== false)) return null;
+  const proof = item.verifiedOffer;
+  if (!proof || typeof proof !== "object" || Array.isArray(proof) ||
+      Object.keys(proof).some((key) => !["reference", "priceBasis", "minQuantity", "observedOn"].includes(key))) return null;
+  const { reference, priceBasis, minQuantity, observedOn: observed } = proof as PriceItem;
+  // A condição e a unidade de venda precisam ser atestadas, não inferidas do título.
+  if (priceBasis !== "per_unit" || minQuantity !== 1 || typeof reference !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(reference)) return null;
+  const condition = item.priceType;
+  if (condition !== "regular" && condition !== "loyalty") return null;
+  const startsOn = civilDate(item.promoStart);
+  const observedOn = civilDate(observed);
+  const endsOn = civilDate(item.promoEnd ?? item.promoValidUntil);
+  if (!endsOn || (startsOn === null) === (observedOn === null) ||
+      (item.promoStart !== undefined && !startsOn) || (observed !== undefined && !observedOn) ||
+      (startsOn && startsOn > endsOn) || (observedOn && (observedOn > today || observedOn > endsOn)) ||
+      (item.promoEnd !== undefined && item.promoEnd !== endsOn) ||
+      (item.promoValidUntil !== undefined && item.promoValidUntil !== endsOn) ||
+      (item.validUntil !== undefined && item.validUntil !== endsOn)) return null;
+
+  const productId = catalogId(item.productId);
+  const marketId = catalogId(item.marketId);
+  const market = label(item.marketName, 255);
+  const category = label(item.category, 100);
+  const price = decimal(item.price, 8, 2);
+  const product = productSnapshot(item);
+  if (!productId || !marketId || !market || !price || !product?.unitType || !product.unitQuantity ||
+      (item.category != null && !category)) return null;
+  return { productId, marketId, market, category, price: price.toFixed(2), product,
+    condition, priceBasis, minQuantity, reference, startsOn, observedOn, endsOn } as const;
+}
+
+export function receiptProductSnapshot(item: PriceItem): ProductSnapshot | null {
+  // Teste os valores brutos antes que o fluxo de notas aplique defaults e coerções.
+  const quantity = decimal(item.quantity, 7, 3, false);
+  const unitPrice = decimal(item.unitPrice, 8, 2, false);
+  const totalPrice = decimal(item.totalPrice, 8, 2, false);
+  if (!quantity || !Number.isSafeInteger(quantity) || !unitPrice || !totalPrice ||
+      Math.round(unitPrice * 100) * quantity !== Math.round(totalPrice * 100)) return null;
+  const product = productSnapshot(item);
+  // A linha precisa comprovar que a quantidade conta embalagens, não kg/litros.
+  return product?.unit && product.brand ? product : null;
 }

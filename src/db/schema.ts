@@ -1,5 +1,6 @@
-import { pgTable, serial, text, varchar, decimal, timestamp, boolean, integer, date, jsonb } from "drizzle-orm/pg-core";
-import type { ProductSnapshot, VerifiedOffer } from "../lib/commercial-snapshots";
+import { sql } from "drizzle-orm";
+import { pgTable, serial, text, varchar, decimal, timestamp, boolean, integer, date, jsonb, check, index } from "drizzle-orm/pg-core";
+import type { ProductSnapshot } from "../lib/commercial-snapshots";
 
 export const markets = pgTable("markets", {
   id: serial("id").primaryKey(),
@@ -36,9 +37,33 @@ export const prices = pgTable("prices", {
   publicFlyerEndsOn: date("public_flyer_ends_on"), // null até confirmar encarte e prazo explícito
   publicFlyerProduct: varchar("public_flyer_product", { length: 255 }),
   publicFlyerMarket: varchar("public_flyer_market", { length: 255 }),
-  verifiedOffer: jsonb("verified_offer").$type<VerifiedOffer>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// Observações para recomendações privadas; nunca ingressam na tabela de preços legada.
+export const verifiedOffers = pgTable("verified_offers", {
+  id: serial("id").primaryKey(),
+  fingerprint: varchar("fingerprint", { length: 64 }).notNull().unique(),
+  productId: integer("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  marketId: integer("market_id").notNull().references(() => markets.id, { onDelete: "cascade" }),
+  product: jsonb("product").$type<ProductSnapshot>().notNull(),
+  market: varchar("market", { length: 255 }).notNull(),
+  category: varchar("category", { length: 100 }),
+  price: decimal("price", { precision: 10, scale: 2 }).notNull(),
+  condition: varchar("condition", { length: 20, enum: ["regular", "loyalty"] }).notNull(),
+  priceBasis: varchar("price_basis", { length: 10, enum: ["per_unit"] }).notNull(),
+  minQuantity: integer("min_quantity").notNull(),
+  reference: varchar("reference", { length: 120 }).notNull(),
+  startsOn: date("starts_on"),
+  observedOn: date("observed_on"),
+  endsOn: date("ends_on").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (offer) => [
+  check("verified_offer_dates", sql`(${offer.startsOn} IS NULL) <> (${offer.observedOn} IS NULL) AND coalesce(${offer.startsOn}, ${offer.observedOn}) <= ${offer.endsOn}`),
+  check("verified_offer_price_and_condition", sql`${offer.price} > 0 AND ${offer.condition} IN ('regular', 'loyalty')`),
+  check("verified_offer_per_unit", sql`${offer.priceBasis} = 'per_unit' AND ${offer.minQuantity} = 1`),
+  index("verified_offers_ends_on_idx").on(offer.endsOn),
+]);
 
 export const receipts = pgTable("receipts", {
   id: serial("id").primaryKey(),

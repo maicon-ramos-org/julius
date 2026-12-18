@@ -1,5 +1,5 @@
 {
-  "id": "bdb423ec-405a-44ab-9615-3207c816b0e7",
+  "id": "5f908c85-3286-4484-abab-855833cadf21",
   "prevId": "fafdd5aa-a10b-43e3-9e0b-bfe67e204403",
   "version": "7",
   "dialect": "postgresql",
@@ -295,12 +295,6 @@
         "public_flyer_market": {
           "name": "public_flyer_market",
           "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "verified_offer": {
-          "name": "verified_offer",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -691,6 +685,180 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.verified_offers": {
+      "name": "verified_offers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "market_id": {
+          "name": "market_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product": {
+          "name": "product",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "market": {
+          "name": "market",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price": {
+          "name": "price",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "condition": {
+          "name": "condition",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_basis": {
+          "name": "price_basis",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_quantity": {
+          "name": "min_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "observed_on": {
+          "name": "observed_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "verified_offers_ends_on_idx": {
+          "name": "verified_offers_ends_on_idx",
+          "columns": [
+            {
+              "expression": "ends_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "verified_offers_product_id_products_id_fk": {
+          "name": "verified_offers_product_id_products_id_fk",
+          "tableFrom": "verified_offers",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "verified_offers_market_id_markets_id_fk": {
+          "name": "verified_offers_market_id_markets_id_fk",
+          "tableFrom": "verified_offers",
+          "tableTo": "markets",
+          "columnsFrom": [
+            "market_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "verified_offers_fingerprint_unique": {
+          "name": "verified_offers_fingerprint_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "fingerprint"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "verified_offer_dates": {
+          "name": "verified_offer_dates",
+          "value": "(\"verified_offers\".\"starts_on\" IS NULL) <> (\"verified_offers\".\"observed_on\" IS NULL) AND coalesce(\"verified_offers\".\"starts_on\", \"verified_offers\".\"observed_on\") <= \"verified_offers\".\"ends_on\""
+        },
+        "verified_offer_price_and_condition": {
+          "name": "verified_offer_price_and_condition",
+          "value": "\"verified_offers\".\"price\" > 0 AND \"verified_offers\".\"condition\" IN ('regular', 'loyalty')"
+        },
+        "verified_offer_per_unit": {
+          "name": "verified_offer_per_unit",
+          "value": "\"verified_offers\".\"price_basis\" = 'per_unit' AND \"verified_offers\".\"min_quantity\" = 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.account": {

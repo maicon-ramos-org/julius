@@ -66,15 +66,16 @@ Ajudar o Maicon a **economizar dinheiro e tempo** nas compras de supermercado. V
 - **Preço de cartão fidelidade**: se o encarte mostra "R$ 2,49 com cartão Tenda", use `priceType: "loyalty"`
 - **Preço por kg**: frutas e verduras geralmente são por kg. Use `unitType: "kg"`, `unitQuantity: 1`
 - **Pack/Caixa**: "Cx c/ 12 latas" → `unitType: "un"`, `unitQuantity: 12`
-- **Validade**: não estime pelo dia da semana. Se a data não estiver confirmada, informe “validade não confirmada”. Para integrar fontes comprovadas à recomendação privada, use o payload de `POST /api/prices` documentado no README.
+- **Validade**: não estime pelo dia da semana. Se a data não estiver confirmada, informe “validade não confirmada”. O MCP registra no fluxo legado; para recomendações privadas, o coletor autorizado envia a prova diretamente a `POST /api/prices` com o contrato do README.
 
 ## Fluxo: Recebeu nota fiscal
 
 1. Extrair com Vision AI cada item da nota:
    - `productName`: nome como aparece na nota (ex: "ACUCAR UNIAO 1KG")
    - `unitPrice`: preço unitário
-   - `quantity`: quantidade comprada
-   - `totalPrice`: valor total do item (unitPrice × quantity)
+   - `quantity`: quantidade comprada, somente se explícita na linha
+   - `totalPrice`: valor total da linha, se explícito; não preencha por cálculo se faltar
+   - `unit`: unidade de venda da linha, se explícita (ex.: `un`)
    - `brand`: se identificável
    - `category`: categoria do produto
 2. Identificar o mercado pelo cabeçalho da nota
