@@ -126,9 +126,16 @@ function sameTargetVariant(offer: Offer, pack: Pack, link: NeedLink): boolean {
   const needCategory = terms(link.category ?? "");
   if (productCategory && needCategory && productCategory !== needCategory) return false;
   const target = terms(link.name);
+  // A normalização de palavras apagaria sinais significativos, como em “Café+”.
+  if (target === "cafe" && normalizeText(link.name) !== "cafe") return false;
   // Remova só a marca capturada, nunca qualificadores como descafeinado, extra forte ou integral.
   // Keywords do vínculo fuzzy não representam a variante da meta.
   const unbranded = brand ? ` ${pack.identity} `.replace(` ${brand} `, " ").trim() : pack.identity;
+  if (target === "cafe" && brand && unbranded !== pack.identity) {
+    // Uma meta intencionalmente genérica aceita torrado comum, não solúvel, aromatizado,
+    // sem cafeína nem anúncios com múltiplas variantes. O vínculo e a embalagem seguem obrigatórios.
+    if (/^cafe (?:(?:torrado e )?moido )?(?:tradicional|extra ?forte|ex forte)$/.test(unbranded)) return true;
+  }
   return Boolean(target && (target === pack.identity || target === unbranded || target === terms(offer.product)));
 }
 

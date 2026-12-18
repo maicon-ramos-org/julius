@@ -56,6 +56,24 @@ describe("ranking pessoal v1", () => {
     expect(rankRecommendations(today, [strong], [need({ name: "Café extra forte" })], []).itens).toHaveLength(1);
   });
 
+  it("interpreta a meta explicitamente genérica de café só como café torrado comum da embalagem pedida", () => {
+    const generic = need();
+    const known = ["Café Tradicional Marca A", "Café Moído Marca A Ex Forte", "Café Torrado e Moído Marca A Extraforte"];
+    for (const product of known) {
+      const row = offer({ product: `${product} 500 g` });
+      expect(rankRecommendations(today, [row], [generic], []).itens).toHaveLength(1);
+      expect(rankRecommendations(today, [row], [{ ...generic, targetUnit: "250 g" }], []).itens).toEqual([]);
+      expect(rankRecommendations(today, [row], [{ ...generic, name: "Café descafeinado" }], []).itens).toEqual([]);
+      expect(rankRecommendations(today, [row], [{ ...generic, name: "Café+" }], []).itens).toEqual([]);
+      expect(rankRecommendations(today, [row], [{ ...generic, name: "Café™" }], []).itens).toEqual([]);
+      expect(rankRecommendations(today, [row], [{ ...generic, skuId: 2 }], []).itens).toEqual([]);
+    }
+    for (const product of ["Café Solúvel Marca A", "Café Tradicional ou Extraforte Marca A", "Café Descafeinado Tradicional Marca A",
+      "Café Tradicional com Canela Marca A", "Café em Grãos Extraforte Marca A", "Café Forte Marca A", "Cereal Tradicional Marca A"]) {
+      expect(rankRecommendations(today, [offer({ product: `${product} 500 g` })], [generic], []).itens).toEqual([]);
+    }
+  });
+
   it("não pesa novamente um mesmo preço explícito no mesmo dia", () => {
     const base = purchases().map((p) => ({ ...p, price: 21, total: 21 }));
     const other = base.map((p) => ({ ...p, price: 35, total: 35 }));
