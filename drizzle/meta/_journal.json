@@ -29,6 +29,13 @@
       "when": 1797599016883,
       "tag": "0003_public_flyer_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797617754501,
+      "tag": "0004_verified_offer_and_receipt_snapshot",
+      "breakpoints": true
     }
   ]
 }

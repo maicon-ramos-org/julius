@@ -31,12 +31,13 @@ describe("autorização na entrada de cada operação privada, sem depender do p
   });
 
   it("inclui as rotas aninhadas e todas as operações existentes", () => {
-    expect(Object.keys(privateRoutes)).toHaveLength(16);
-    expect(handlers).toHaveLength(36);
+    expect(Object.keys(privateRoutes)).toHaveLength(17);
+    expect(handlers).toHaveLength(37);
   });
 
-  it.each(handlers)("$method $path recusa conta sem permissão", async ({ method, handle }) => {
-    const request = new NextRequest("https://julius.example.test/api/privado", {
+  it.each(handlers)("$method $path recusa conta sem permissão", async ({ method, handle, path }) => {
+    const pathname = path.replace("../../app", "").replace("/route.ts", "").replace(/\[[^\]]+\]/g, "1");
+    const request = new NextRequest(`https://julius.example.test${pathname}`, {
       method,
       headers: { cookie: "better-auth.session_token=sessao-opaca-de-teste" },
     });

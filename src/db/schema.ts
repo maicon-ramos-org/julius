@@ -1,4 +1,5 @@
 import { pgTable, serial, text, varchar, decimal, timestamp, boolean, integer, date, jsonb } from "drizzle-orm/pg-core";
+import type { ProductSnapshot, VerifiedOffer } from "../lib/commercial-snapshots";
 
 export const markets = pgTable("markets", {
   id: serial("id").primaryKey(),
@@ -35,6 +36,7 @@ export const prices = pgTable("prices", {
   publicFlyerEndsOn: date("public_flyer_ends_on"), // null até confirmar encarte e prazo explícito
   publicFlyerProduct: varchar("public_flyer_product", { length: 255 }),
   publicFlyerMarket: varchar("public_flyer_market", { length: 255 }),
+  verifiedOffer: jsonb("verified_offer").$type<VerifiedOffer>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -54,6 +56,7 @@ export const receiptItems = pgTable("receipt_items", {
   quantity: decimal("quantity", { precision: 10, scale: 3 }).notNull(),
   unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
   totalPrice: decimal("total_price", { precision: 10, scale: 2 }).notNull(),
+  productSnapshot: jsonb("product_snapshot").$type<ProductSnapshot>(),
 });
 
 // Necessidades inteligentes — o que o usuário PRECISA comprar (categoria, não SKU)
