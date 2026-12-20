@@ -40,6 +40,8 @@ export type Recommendations = {
   versao: 1;
   dia: string;
   mercados: string[];
+  fontesRecentes?: string[];
+  estimativas?: EstimatedRecommendation[];
   itens: Array<{
     produto: string;
     mercado: string;
@@ -52,6 +54,7 @@ export type Recommendations = {
     unidade?: string;
   }>;
 };
+export type EstimatedRecommendation = Omit<Recommendations["itens"][number], "condicao">;
 
 export const recommendationHistoryDays = 180;
 const MIN_PURCHASE_DAYS = 3;
@@ -120,7 +123,7 @@ function purchaseHistory(purchases: Purchase[], today: number, offer: Offer, pac
   };
 }
 
-function sameTargetVariant(offer: Offer, pack: Pack, link: NeedLink): boolean {
+export function sameTargetVariant(offer: Offer, pack: Pack, link: NeedLink): boolean {
   const brand = terms(offer.brand ?? "");
   const productCategory = terms(offer.category ?? "");
   const needCategory = terms(link.category ?? "");
