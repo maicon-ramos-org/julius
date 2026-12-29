@@ -95,9 +95,11 @@ function createServer() {
             unitPrice: z.number().describe("Preço unitário em R$"),
             quantity: z.number().optional().describe("Quantidade (default: 1)"),
             totalPrice: z.number().optional().describe("Preço total do item"),
-            brand: z.string().optional(),
+            brand: z.string().optional().describe("Marca explícita na fonte; não inferir do catálogo"),
             category: z.string().optional(),
-            unit: z.string().optional(),
+            unit: z.string().optional().describe("Unidade de venda na nota, por exemplo UN ou PCT"),
+            unitType: z.string().optional().describe("Medida original da embalagem, por exemplo g ou mL"),
+            unitQuantity: z.number().optional().describe("Tamanho original da embalagem na medida informada"),
           })
         ),
       },

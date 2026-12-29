@@ -1,6 +1,6 @@
 import { normalizeText } from "./normalize";
 import { civilDate } from "./public-flyer";
-import { exactTargetUnit, packageLabel, positive, readPackage } from "./recommendation-package";
+import { exactTargetUnit, isPackageCountUnit, labelSegmentsOutsideMeasure, packageLabel, positive, readPackage } from "./recommendation-package";
 import { recommendationHistoryDays, sameTargetVariant, type EstimatedRecommendation, type NeedLink, type Offer, type Recommendations } from "./recommendations";
 
 export type RecordedOffer = Offer;
@@ -39,7 +39,7 @@ export function rankRecordedRecommendations(day: string, offers: RecordedOffer[]
     const used = dateOf(line.day);
     const age = (today-used)/dayMs;
     const quantity = positive(line.quantity), unitPrice = positive(line.price), total = positive(line.total);
-    if (!line.product || !line.brand?.trim() || !line.unit?.trim() || !quantity || !Number.isSafeInteger(quantity) ||
+    if (!line.product || !line.brand?.trim() || !isPackageCountUnit(line.unit) || !quantity || !Number.isSafeInteger(quantity) ||
         !unitPrice || !total || !Number.isFinite(age) || age < 0 || age > recommendationHistoryDays || ambiguous(line.product)) return [];
     if (Math.round(unitPrice*100)*quantity !== Math.round(total*100)) return [];
     const item = {product:line.product,unit:line.unit,unitType:line.unitType,unitQuantity:line.unitQuantity};
@@ -65,8 +65,9 @@ export function rankRecordedRecommendations(day: string, offers: RecordedOffer[]
     const references = new Map<number,Set<number>>();
     const label = nameKey(pack);
     const brand = fold(offer.brand ?? "");
+    const labelParts = brand ? [] : labelSegmentsOutsideMeasure(produto).map(part => ` ${fold(part)} `);
     for (const h of history) {
-      if (h.label !== label || (brand ? h.brand !== brand : !` ${pack.identity} `.includes(` ${h.brand} `))) continue;
+      if (h.label !== label || (brand ? h.brand !== brand : !labelParts.some(part => part.includes(` ${h.brand} `)))) continue;
       const values = references.get(h.used) ?? new Set<number>();
       values.add(h.value);
       references.set(h.used,values);

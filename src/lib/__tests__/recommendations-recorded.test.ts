@@ -50,6 +50,20 @@ describe("recomendações privadas com preços registrados", () => {
       }
     }
   });
+  it("não junta pedaços separados pela medida para comprovar a marca no encarte", () => {
+    const product = "Café Bela 500 g Vista";
+    const actual = purchase("2026-11-19", { product, brand: "Bela Vista", price: 30, total: 60 });
+    expect(rankRecordedRecommendations(day, [offer({ product, price: 20 })], [], [actual], [])).toEqual([]);
+  });
+  it("não usa o número da medida como parte da marca, mas aceita números realmente escritos na marca", () => {
+    for (const product of ["Café Vita 500 g", "Café Vita 500g", "Café Vita 500 G"]) {
+      const actual = purchase("2026-11-19", { product, brand: "Vita 500", price: 30, total: 60 });
+      expect(rankRecordedRecommendations(day, [offer({ product, price: 20 })], [], [actual], [])).toEqual([]);
+    }
+    const product = "Café Vita 500 tradicional 500 g";
+    const actual = purchase("2026-11-19", { product, brand: "Vita 500", price: 30, total: 60 });
+    expect(rankRecordedRecommendations(day, [offer({ product, price: 20 })], [], [actual], [])).toHaveLength(1);
+  });
   it("compara nomes e medidas equivalentes entre cadastros, sem rearranjar os qualificadores", () => {
     const spot=offer({skuId:90,product:"Sabonete Dove Neutro 90 g"});
     const actual=purchase("2026-11-19",{skuId:91,product:"Sabonete Dove Neutro 0,09 kg",brand:"Dove"});

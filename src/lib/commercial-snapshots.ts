@@ -1,5 +1,5 @@
 import { civilDate } from "./public-flyer";
-import { positive, readPackage } from "./recommendation-package";
+import { isPackageCountUnit, positive, readPackage } from "./recommendation-package";
 
 export type ProductSnapshot = {
   name: string;
@@ -82,6 +82,6 @@ export function receiptProductSnapshot(item: PriceItem): ProductSnapshot | null 
   if (!quantity || !Number.isSafeInteger(quantity) || !unitPrice || !totalPrice ||
       Math.round(unitPrice * 100) * quantity !== Math.round(totalPrice * 100)) return null;
   const product = productSnapshot(item);
-  // A linha precisa comprovar que a quantidade conta embalagens, não kg/litros.
-  return product?.unit && product.brand ? product : null;
+  // A unidade de venda conta embalagens, não kg/litros. A marca deve vir da fonte.
+  return product?.brand && isPackageCountUnit(product.unit) ? product : null;
 }
