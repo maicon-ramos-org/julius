@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "feat/julius-o-que-comprar": false,
-      "feat/julius-compras-dados-existentes": false
+      "feat/julius-compras-dados-existentes": false,
+      "feat/julius-apresentacao-cupom": false
     }
   }
 }

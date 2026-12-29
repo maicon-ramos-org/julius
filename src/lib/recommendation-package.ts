@@ -6,6 +6,7 @@ type Package = Size & { kind: string | null; identity: string };
 type PackageInput = { product: string; unit: string | null; unitType: string | null; unitQuantity: string | number | null };
 const measure = String.raw`(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|unidades?|un)\b`;
 const kinds = "lata|garrafa|caixa|pote|sache|pacote|frasco|cartela";
+const countUnit = new RegExp(`^(?:un|unid|unidade|pc|pct|${kinds})\\.?$`);
 const kindPattern = new RegExp(`\\b(${kinds})\\b`);
 const unitPattern = new RegExp(`^(?:${kinds})?\\s*${measure}$`);
 const targetPattern = new RegExp(`^(?:(${kinds})\\s+)?${measure}$`);
@@ -22,6 +23,23 @@ const quantityConditions = [
 export function hasQuantityCondition(value: string): boolean {
   const label = normalizeText(value);
   return quantityConditions.some((pattern) => pattern.test(label));
+}
+
+export function isPackageCountUnit(unit: string | null): boolean {
+  return countUnit.test(normalizeText(unit ?? ""));
+}
+
+export function labelSegmentsOutsideMeasure(label: string): string[] {
+  // Dimensões são fronteiras: não componha uma marca com lados diferentes do peso.
+  const name = normalizeText(label);
+  const parts: string[] = [];
+  let start = 0;
+  for (const measureMatch of name.matchAll(new RegExp(measure, "g"))) {
+    parts.push(name.slice(start, measureMatch.index));
+    start = measureMatch.index + measureMatch[0].length;
+  }
+  parts.push(name.slice(start));
+  return parts;
 }
 
 export function positive(value: unknown): number | null {
@@ -53,8 +71,7 @@ export function readPackage(input: PackageInput): Package | null {
   if (!name || hasQuantityCondition(name) || hasQuantityCondition(unit)) return null;
   const fromName = [...name.matchAll(new RegExp(measure, "g"))];
   const fromUnit = unit.match(unitPattern);
-  const container = new RegExp(`^(?:un|unid|unidade|pc|pct|${kinds})\\.?$`);
-  if (fromName.length > 1 || (unit && !fromUnit && !container.test(unit))) return null;
+  if (fromName.length > 1 || (unit && !fromUnit && !isPackageCountUnit(unit))) return null;
   const structured = input.unitType === null ? null : size(input.unitQuantity, normalizeText(input.unitType));
   const named = fromName[0] ? size(fromName[0][1], fromName[0][2]) : null;
   const inUnit = fromUnit ? size(fromUnit[1], fromUnit[2]) : null;

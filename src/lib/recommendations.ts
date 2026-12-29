@@ -1,5 +1,5 @@
 import { normalizeText } from "./normalize";
-import { exactTargetUnit, readPackage, packageLabel, positive, sameProductPackage } from "./recommendation-package";
+import { exactTargetUnit, isPackageCountUnit, readPackage, packageLabel, positive, sameProductPackage } from "./recommendation-package";
 import type { ProductSnapshot } from "./commercial-snapshots";
 import { civilDate } from "./public-flyer";
 
@@ -101,7 +101,7 @@ function purchaseHistory(purchases: Purchase[], today: number, offer: Offer, pac
   const pricesByDay = new Map<number, Set<number>>();
   const offerBrand = terms(offer.brand ?? "");
   for (const purchase of purchases) {
-    if (!offerBrand || !purchase.snapshot?.unit || terms(purchase.snapshot.brand ?? "") !== offerBrand) continue;
+    if (!offerBrand || !purchase.snapshot || !isPackageCountUnit(purchase.snapshot.unit) || terms(purchase.snapshot.brand ?? "") !== offerBrand) continue;
     const day = dayNumber(purchase.day);
     const qty = positive(purchase.quantity);
     const unit = positive(purchase.price);

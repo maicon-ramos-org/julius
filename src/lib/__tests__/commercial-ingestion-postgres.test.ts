@@ -180,7 +180,7 @@ describe.runIf(validContainer)("ingestão real no PostgreSQL descartável", () =
     const line = { productId, productName: name, brand: "Teste", unit: "un", unitType: "kg", unitQuantity: "0,5", unitPrice: 25,
       quantity: 1, totalPrice: 25 };
     const invalid = [{ quantity: undefined }, { totalPrice: undefined }, { quantity: "1 un" }, { totalPrice: "25,50" },
-      { quantity: true }, { totalPrice: 24 }, { unit: "kg" }, { brand: undefined }, { productName: undefined }];
+      { quantity: true }, { totalPrice: 24 }, { unit: "kg" }, { unit: "0,5 kg" }, { brand: undefined }, { productName: undefined }];
     const response = await postReceipt(req("receipts", { marketId, total: 250, date: "2026-11-18", items: [line,
       ...invalid.map((overrides) => ({ ...line, ...overrides })),
     ] }));
